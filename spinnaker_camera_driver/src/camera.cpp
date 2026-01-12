@@ -217,18 +217,58 @@ bool Camera::startStreaming()
 
 void Camera::makePublishers()
 {
-  metaPub_ = rclcpp::create_publisher<flir_camera_msgs::msg::ImageMetaData>(
-    node_parameters_interface_, node_topics_interface_, "~/" + topicPrefix_ + "meta",
-    rclcpp::QoS(1));
+  // AQL: Based on https://github.com/ros2/rclcpp/blob/7c1721a0b390be8242a6b824489d0bc861f6a0ad/rclcpp/include/rclcpp/create_publisher.hpp
+  const rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> & options = (
+    rclcpp::PublisherOptionsWithAllocator<std::allocator<void>>());
+  auto pub = node_topics_interface_->create_publisher(
+    "~/" + topicPrefix_ + "meta",
+    rclcpp::create_publisher_factory<flir_camera_msgs::msg::ImageMetaData,  std::allocator<void>,  rclcpp::Publisher<flir_camera_msgs::msg::ImageMetaData, std::allocator<void>>>(options),
+    rclcpp::QoS(1)
+  );
+
+  // Add the publisher to the node topics interface.
+  node_topics_interface_->add_publisher(pub, options.callback_group);
+  metaPub_ =  std::dynamic_pointer_cast<rclcpp::Publisher<flir_camera_msgs::msg::ImageMetaData, std::allocator<void>>>(pub);
+
+  // metaPub_ = rclcpp::create_publisher<flir_camera_msgs::msg::ImageMetaData>(
+    // node_parameters_interface_, node_topics_interface_, 
+    // "~/" + topicPrefix_ + "meta",
+    // rclcpp::QoS(1));
   pub_ = imageTransport_->advertiseCamera("~/" + topicPrefix_ + "image_raw", qosDepth_);
 }
 
 void Camera::makeSubscribers()
 {
   if (enableExternalControl_) {
-    controlSub_ = rclcpp::create_subscription<flir_camera_msgs::msg::CameraControl>(
-      node_parameters_interface_, node_topics_interface_, "~/" + topicPrefix_ + "control", 10,
-      std::bind(&Camera::controlCallback, this, std::placeholders::_1));
+    auto callback = std::bind(&Camera::controlCallback, this, std::placeholders::_1);
+    using CallbackT = decltype(callback);
+    using AllocatorT = std::allocator<void>;
+    using CallbackMessageT =
+      typename rclcpp::subscription_traits::has_message_type<CallbackT>::type;
+    using SubscriptionT = rclcpp::Subscription<CallbackMessageT, AllocatorT>;
+    using MessageMemoryStrategyT = rclcpp::message_memory_strategy::MessageMemoryStrategy<CallbackMessageT, AllocatorT>;
+    typename MessageMemoryStrategyT::SharedPtr msg_mem_strat = (
+      MessageMemoryStrategyT::create_default()
+    );
+
+    const rclcpp::SubscriptionOptionsWithAllocator<AllocatorT> & options = (
+      rclcpp::SubscriptionOptionsWithAllocator<AllocatorT>()
+    );
+    std::shared_ptr<rclcpp::topic_statistics::SubscriptionTopicStatistics<CallbackMessageT>>
+    subscription_topic_stats = nullptr;
+    auto factory = rclcpp::create_subscription_factory<flir_camera_msgs::msg::CameraControl>(
+     std::forward<CallbackT>(callback),
+      options,
+      msg_mem_strat,
+      subscription_topic_stats
+    );
+
+    auto sub = node_topics_interface_->create_subscription("~/" + topicPrefix_ + "control", factory, rclcpp::QoS(1));
+    node_topics_interface_->add_subscription(sub, options.callback_group);
+    controlSub_ = std::dynamic_pointer_cast<SubscriptionT>(sub);
+    // controlSub_ = rclcpp::create_subscription<flir_camera_msgs::msg::CameraControl>(
+      // node_parameters_interface_, node_topics_interface_, "~/" + topicPrefix_ + "control", 10,
+      // std::bind(&Camera::controlCallback, this, std::placeholders::_1));
   }
 }
 

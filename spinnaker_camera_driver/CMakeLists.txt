@@ -20,7 +20,7 @@ project(spinnaker_camera_driver VERSION 2.0.0)
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
 
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -87,12 +87,12 @@ include_directories(SYSTEM
 # list of all packages that use ament for export (may work for others too)
 
 set(ROS_DEPENDENCIES
-  camera_info_manager::camera_info_manager
-  diagnostic_updater::diagnostic_updater
+  camera_info_manager
+  diagnostic_updater
   ${flir_camera_msgs_TARGETS}
-  image_transport::image_transport
-  rclcpp::rclcpp
-  rclcpp_components::component
+  image_transport
+  rclcpp
+  rclcpp_components
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS})
 
@@ -112,11 +112,22 @@ add_library(camera_driver SHARED
 )
 
 target_link_libraries(camera_driver
-  PUBLIC
-  ${ROS_DEPENDENCIES}
+#  PUBLIC
+#  ${ROS_DEPENDENCIES}
   yaml-cpp
-  PRIVATE
+#  PRIVATE
   Spinnaker::Spinnaker)
+
+ament_target_dependencies(camera_driver
+  camera_info_manager
+  diagnostic_updater
+  flir_camera_msgs
+  image_transport
+  rclcpp
+  rclcpp_components
+  sensor_msgs
+  std_msgs
+)
 
 
 target_include_directories(camera_driver
@@ -131,7 +142,13 @@ rclcpp_components_register_nodes(camera_driver "spinnaker_camera_driver::CameraD
 add_executable(camera_driver_node
   src/camera_driver_node.cpp)
 
-target_link_libraries(camera_driver_node PUBLIC camera_driver PRIVATE Spinnaker::Spinnaker)
+target_link_libraries(camera_driver_node 
+#PUBLIC 
+camera_driver 
+#PRIVATE 
+Spinnaker::Spinnaker)
+
+ament_target_dependencies(camera_driver_node rclcpp rclcpp_components)
 
 target_include_directories(camera_driver_node
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
